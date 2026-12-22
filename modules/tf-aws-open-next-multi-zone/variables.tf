@@ -948,13 +948,23 @@ EOF
 }
 
 variable "prefix_path_overrides" {
-  description = "Whether to add the path to the path overrides. This can be overridden for each zone"
-  type        = bool
-  default     = true
+  description = <<EOF
+Whether to add the path of the zone to the keys of the `path_overrides` in the behaviours. This can be overridden for each zone.
+
+For a zone with the path `docs`, the override for `/docs/api/*` is configured using the following key:
+- `/api/*` when set to true. Keys that already start with `/docs` are not changed
+- `/docs/api/*` when set to false
+
+This only applies when the deployment is set to 'SHARED_DISTRIBUTION' or 'SHARED_DISTRIBUTION_AND_BUCKET'. The root zone does not have a path, so the keys are not changed.
+
+EOF
+
+  type    = bool
+  default = true
 }
 
 variable "behaviours" {
-  description = "Override the default behaviour config. When the deployment is set to 'INDEPENDENT_ZONES' this can be overridden for each zone. If deployment is 'SHARED_DISTRIBUTION' or 'SHARED_DISTRIBUTION_AND_BUCKET' this configuration is used"
+  description = "Override the default behaviour config. When the deployment is set to 'INDEPENDENT_ZONES' this can be overridden for each zone. If deployment is 'SHARED_DISTRIBUTION' or 'SHARED_DISTRIBUTION_AND_BUCKET' this configuration is used. The `path_overrides` can also be set for each zone, see `prefix_path_overrides` for how the keys are matched"
   type = object({
     custom_error_responses = optional(object({
       path_overrides = optional(map(object({
@@ -1065,7 +1075,7 @@ variable "behaviours" {
     }))
     server = optional(object({
       paths = optional(list(string))
-      path_overrides = map(object({
+      path_overrides = optional(map(object({
         allowed_methods            = optional(list(string))
         cached_methods             = optional(list(string))
         cache_policy_id            = optional(string)
@@ -1089,7 +1099,7 @@ variable "behaviours" {
         origin_response = optional(object({
           arn = string
         }))
-      }))
+      })))
       allowed_methods            = optional(list(string))
       cached_methods             = optional(list(string))
       cache_policy_id            = optional(string)
@@ -1171,7 +1181,7 @@ variable "behaviours" {
     })), {})
     image_optimisation = optional(object({
       paths = optional(list(string))
-      path_overrides = map(object({
+      path_overrides = optional(map(object({
         allowed_methods            = optional(list(string))
         cached_methods             = optional(list(string))
         cache_policy_id            = optional(string)
@@ -1195,7 +1205,7 @@ variable "behaviours" {
         origin_response = optional(object({
           arn = string
         }))
-      }))
+      })))
       allowed_methods            = optional(list(string))
       cached_methods             = optional(list(string))
       cache_policy_id            = optional(string)
@@ -1481,7 +1491,7 @@ variable "zones" {
     folder_path           = string
     open_next_version     = optional(string)
     path                  = optional(string)
-    prefix_path_overrides = optional(bool, true)
+    prefix_path_overrides = optional(bool)
     s3_exclusion_regex    = optional(string)
     layers                = optional(list(string))
     function_architecture = optional(string)
@@ -2147,7 +2157,7 @@ variable "zones" {
       }))
       server = optional(object({
         paths = optional(list(string))
-        path_overrides = map(object({
+        path_overrides = optional(map(object({
           allowed_methods            = optional(list(string))
           cached_methods             = optional(list(string))
           cache_policy_id            = optional(string)
@@ -2171,7 +2181,7 @@ variable "zones" {
           origin_response = optional(object({
             arn = string
           }))
-        }))
+        })))
         allowed_methods            = optional(list(string))
         cached_methods             = optional(list(string))
         cache_policy_id            = optional(string)
@@ -2253,7 +2263,7 @@ variable "zones" {
       })), {})
       image_optimisation = optional(object({
         paths = optional(list(string))
-        path_overrides = map(object({
+        path_overrides = optional(map(object({
           allowed_methods            = optional(list(string))
           cached_methods             = optional(list(string))
           cache_policy_id            = optional(string)
@@ -2277,7 +2287,7 @@ variable "zones" {
           origin_response = optional(object({
             arn = string
           }))
-        }))
+        })))
         allowed_methods            = optional(list(string))
         cached_methods             = optional(list(string))
         cache_policy_id            = optional(string)

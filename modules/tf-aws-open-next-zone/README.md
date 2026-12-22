@@ -180,5 +180,6 @@ provider "aws" {
 | <a name="output_cloudfront_staging_distribution_id"></a> [cloudfront\_staging\_distribution\_id](#output\_cloudfront\_staging\_distribution\_id) | The ID for the cloudfront staging distribution |
 | <a name="output_cloudfront_url"></a> [cloudfront\_url](#output\_cloudfront\_url) | The URL for the cloudfront distribution |
 | <a name="output_custom_error_responses"></a> [custom\_error\_responses](#output\_custom\_error\_responses) | The custom error responses for the zone |
+| <a name="output_edge_function_path_overrides"></a> [edge\_function\_path\_overrides](#output\_edge\_function\_path\_overrides) | The path overrides needed to run edge functions, grouped by origin |
 | <a name="output_response_headers_policy_id"></a> [response\_headers\_policy\_id](#output\_response\_headers\_policy\_id) | The ID of the response header policy |
 | <a name="output_zone_config"></a> [zone\_config](#output\_zone\_config) | The zone config |

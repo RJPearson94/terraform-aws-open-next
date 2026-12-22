@@ -23,6 +23,11 @@ output "behaviours" {
   value       = local.zone_behaviours
 }
 
+output "edge_function_path_overrides" {
+  description = "The path overrides needed to run edge functions, grouped by origin"
+  value       = local.edge_function_path_overrides
+}
+
 output "custom_error_responses" {
   description = "The custom error responses for the zone"
   value       = local.custom_error_responses
