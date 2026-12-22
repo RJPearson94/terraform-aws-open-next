@@ -558,7 +558,7 @@ resource "aws_cloudfront_response_headers_policy" "response_headers" {
         }
       }
 
-      access_control_max_age_sec = try(var.response_headers.cors_config.access_control_max_age_sec, null)
+      access_control_max_age_sec = try(var.response_headers.cors_config.access_control_max_age_seconds, null)
 
       origin_override = var.response_headers.cors_config.origin_override
     }

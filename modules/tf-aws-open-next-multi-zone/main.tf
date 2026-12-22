@@ -145,6 +145,7 @@ module "website_zone" {
   function_architecture                = try(coalesce(each.value.function_architecture, var.function_architecture), null)
   iam                                  = try(coalesce(each.value.iam, var.iam), null)
   cloudwatch_log                       = try(coalesce(each.value.cloudwatch_log, var.cloudwatch_log), null)
+  logging_config                       = try(coalesce(each.value.logging_config, var.logging_config), null)
   vpc                                  = try(coalesce(each.value.vpc, var.vpc), null)
   aliases                              = try(coalesce(each.value.aliases, var.aliases), null)
   cache_control_immutable_assets_regex = try(coalesce(each.value.cache_control_immutable_assets_regex, var.cache_control_immutable_assets_regex), null)

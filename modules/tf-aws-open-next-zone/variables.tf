@@ -194,6 +194,7 @@ EOF
     timeout                          = optional(number, 15 * 60) // 15 minutes
     memory_size                      = optional(number, 1024)
     function_architecture            = optional(string)
+    layers                           = optional(list(string))
     schedule                         = optional(string, "rate(5 minutes)")
     additional_environment_variables = optional(map(string), {})
     additional_iam_policies = optional(list(object({
