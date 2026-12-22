@@ -13,17 +13,17 @@ if [ ! -x "$(command -v aws)" ]; then
    echo "Error: AWS CLI not found. See https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html to install the CLI"
 fi
 
-if [ -z $FUNCTION_NAME ]; then
+if [ -z "$FUNCTION_NAME" ]; then
    exitcode=1
    echo "Error: function name was not supplied"
 fi
 
-if [ -z $FUNCTION_ALIAS ]; then
+if [ -z "$FUNCTION_ALIAS" ]; then
    exitcode=1
    echo "Error: function alias was not supplied"
 fi
 
-if [ -z $FUNCTION_VERSION ]; then
+if [ -z "$FUNCTION_VERSION" ]; then
    exitcode=1
    echo "Error: function version was not supplied"
 fi

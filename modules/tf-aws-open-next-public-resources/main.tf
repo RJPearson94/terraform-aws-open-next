@@ -369,12 +369,13 @@ locals {
         response_header          = var.waf.enforce_basic_auth.response_header
         custom_response_body_key = null
       }
-      logical_rule                 = var.waf.enforce_basic_auth.ip_address_restrictions != null ? "AND" : null
+      # IP addresses to block are always blocked, even when the credentials are valid. IP addresses to bypass do not need credentials
+      logical_rule                 = length(coalesce(var.waf.enforce_basic_auth.ip_address_restrictions, [])) == 0 ? null : anytrue([for ip_address_restriction in var.waf.enforce_basic_auth.ip_address_restrictions : ip_address_restriction.action == "BLOCK"]) ? "OR" : "AND"
       managed_rule_group_statement = null
       rate_based_statement         = null
       ip_set_reference_statements = var.waf.enforce_basic_auth.ip_address_restrictions != null ? [for ip_address_restriction in var.waf.enforce_basic_auth.ip_address_restrictions : {
         not = ip_address_restriction.action == "BYPASS"
-        arn = coalesce(ip_address_restriction.arn, aws_wafv2_ip_set.ip_set[ip_address_restriction.name].arn)
+        arn = ip_address_restriction.arn != null ? ip_address_restriction.arn : aws_wafv2_ip_set.ip_set[ip_address_restriction.name].arn
       }] : null
       byte_match_statement = {
         not                   = true
@@ -400,7 +401,7 @@ locals {
       logical_rule = null
       ip_set_reference_statements = try(length(additional_rule.ip_address_restrictions), 0) > 0 ? [for ip_address_restriction in additional_rule.ip_address_restrictions : {
         not = ip_address_restriction.action == "BYPASS"
-        arn = coalesce(ip_address_restriction.arn, aws_wafv2_ip_set.ip_set[ip_address_restriction.name].arn)
+        arn = ip_address_restriction.arn != null ? ip_address_restriction.arn : aws_wafv2_ip_set.ip_set[ip_address_restriction.name].arn
       }] : []
       managed_rule_group_statement = null
       rate_based_statement         = null
@@ -966,7 +967,7 @@ resource "aws_cloudfront_distribution" "production_distribution" {
       error_code            = custom_error_response.value.error_code
       error_caching_min_ttl = try(custom_error_response.value.error_caching_min_ttl, null)
       response_code         = coalesce(try(custom_error_response.value.response_code, null), custom_error_response.value.error_code)
-      response_page_path    = try(custom_error_response.value.response_page, null) != null ? "/${custom_error_response.value.response_page.folder_path}/${custom_error_response.value.response_page.name}" : null
+      response_page_path    = try(custom_error_response.value.response_page, null) != null ? "/${custom_error_response.value.response_page.behaviour}/${custom_error_response.value.response_page.name}" : null
     }
   }
 
@@ -1129,7 +1130,7 @@ resource "aws_cloudfront_distribution" "staging_distribution" {
       error_code            = custom_error_response.value.error_code
       error_caching_min_ttl = try(custom_error_response.value.error_caching_min_ttl, null)
       response_code         = coalesce(try(custom_error_response.value.response_code, null), custom_error_response.value.error_code)
-      response_page_path    = try(custom_error_response.value.response_page, null) != null ? "/${custom_error_response.value.response_page.folder_path}/${custom_error_response.value.response_page.name}" : null
+      response_page_path    = try(custom_error_response.value.response_page, null) != null ? "/${custom_error_response.value.response_page.behaviour}/${custom_error_response.value.response_page.name}" : null
     }
   }
 
@@ -1183,7 +1184,7 @@ resource "terraform_data" "invalidate_production_distribution" {
   ]
 
   provisioner "local-exec" {
-    command = "${coalesce(try(var.scripts.invalidate_cloudfront_script.interpreter, var.scripts.interpreter, null), "/bin/bash")} ${try(var.scripts.invalidate_cloudfront_script.path, "${path.module}/scripts/invalidate-cloudfront.sh")}"
+    command = "${coalesce(try(var.scripts.invalidate_cloudfront_script.interpreter, var.scripts.interpreter, null), "/bin/bash")} ${coalesce(try(var.scripts.invalidate_cloudfront_script.path, null), "\"${path.module}/scripts/invalidate-cloudfront.sh\"")}"
 
     environment = merge({
       "CDN_ID" = var.continuous_deployment.use ? one(aws_cloudfront_distribution.production_distribution[*].id) : one(aws_cloudfront_distribution.website_distribution[*].id)
@@ -1203,7 +1204,7 @@ resource "terraform_data" "invalidate_staging_distribution" {
   ]
 
   provisioner "local-exec" {
-    command = "${coalesce(try(var.scripts.invalidate_cloudfront_script.interpreter, var.scripts.interpreter, null), "/bin/bash")} ${try(var.scripts.invalidate_cloudfront_script.path, "${path.module}/scripts/invalidate-cloudfront.sh")}"
+    command = "${coalesce(try(var.scripts.invalidate_cloudfront_script.interpreter, var.scripts.interpreter, null), "/bin/bash")} ${coalesce(try(var.scripts.invalidate_cloudfront_script.path, null), "\"${path.module}/scripts/invalidate-cloudfront.sh\"")}"
 
     environment = merge({
       "CDN_ID" = one(aws_cloudfront_distribution.staging_distribution[*].id)
@@ -1215,7 +1216,7 @@ resource "terraform_data" "promote_distribution" {
   count = var.continuous_deployment.use && var.continuous_deployment.deployment == "PROMOTE" ? 1 : 0
 
   provisioner "local-exec" {
-    command = "${coalesce(try(var.scripts.promote_distribution_script.interpreter, var.scripts.interpreter, null), "/bin/bash")} ${try(var.scripts.promote_distribution_script.path, "${path.module}/scripts/promote-distribution.sh")}"
+    command = "${coalesce(try(var.scripts.promote_distribution_script.interpreter, var.scripts.interpreter, null), "/bin/bash")} ${coalesce(try(var.scripts.promote_distribution_script.path, null), "\"${path.module}/scripts/promote-distribution.sh\"")}"
 
     environment = merge({
       "CDN_PRODUCTION_ID"   = one(aws_cloudfront_distribution.production_distribution[*].id)
@@ -1231,7 +1232,7 @@ resource "terraform_data" "remove_continuous_deployment_id" {
   count = var.continuous_deployment.use && var.continuous_deployment.deployment == "DETACH" ? 1 : 0
 
   provisioner "local-exec" {
-    command = "${coalesce(try(var.scripts.remove_continuous_deployment_policy_id_script.interpreter, var.scripts.interpreter, null), "/bin/bash")} ${try(var.scripts.remove_continuous_deployment_policy_id_script.path, "${path.module}/scripts/remove-continuous-deployment-policy-id.sh")}"
+    command = "${coalesce(try(var.scripts.remove_continuous_deployment_policy_id_script.interpreter, var.scripts.interpreter, null), "/bin/bash")} ${coalesce(try(var.scripts.remove_continuous_deployment_policy_id_script.path, null), "\"${path.module}/scripts/remove-continuous-deployment-policy-id.sh\"")}"
 
     environment = merge({
       "CDN_PRODUCTION_ID" = one(aws_cloudfront_distribution.production_distribution[*].id)
@@ -1486,8 +1487,49 @@ resource "aws_wafv2_web_acl" "distribution_waf" {
         dynamic "and_statement" {
           for_each = rule.value.logical_rule == "AND" ? [true] : []
           content {
+            # The credentials are missing or incorrect
+            statement {
+              not_statement {
+                statement {
+                  byte_match_statement {
+                    positional_constraint = rule.value.byte_match_statement.positional_constraint
+                    search_string         = rule.value.byte_match_statement.search_string
+                    field_to_match {
+                      single_header {
+                        name = rule.value.byte_match_statement.field_to_match.single_header.name
+                      }
+                    }
+                    text_transformation {
+                      priority = rule.value.byte_match_statement.text_transformation.priority
+                      type     = rule.value.byte_match_statement.text_transformation.type
+                    }
+                  }
+                }
+              }
+            }
+
+            # The IP address is not in any of the IP sets which can bypass the credentials
             dynamic "statement" {
-              for_each = rule.value.logical_rule == null && try(length(rule.value.ip_set_reference_statements), 0) == 1 && try(rule.value.ip_set_reference_statements[0].not, null) == false ? rule.value.ip_set_reference_statements : []
+              for_each = [for ip_set_reference_statement in rule.value.ip_set_reference_statements : ip_set_reference_statement if ip_set_reference_statement.not == true]
+              content {
+                not_statement {
+                  statement {
+                    ip_set_reference_statement {
+                      arn = statement.value.arn
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        dynamic "or_statement" {
+          for_each = rule.value.logical_rule == "OR" ? [true] : []
+          content {
+            # The IP address is in one of the IP sets to block
+            dynamic "statement" {
+              for_each = [for ip_set_reference_statement in rule.value.ip_set_reference_statements : ip_set_reference_statement if ip_set_reference_statement.not == false]
               content {
                 ip_set_reference_statement {
                   arn = statement.value.arn
@@ -1495,70 +1537,65 @@ resource "aws_wafv2_web_acl" "distribution_waf" {
               }
             }
 
+            # An and statement needs at least 2 statements, so it is only used when there are IP sets which can bypass the credentials
             dynamic "statement" {
-              for_each = try(rule.value.byte_match_statement.not, null) == false ? [rule.value.byte_match_statement] : []
-              content {
-                byte_match_statement {
-                  positional_constraint = statement.value.positional_constraint
-                  search_string         = statement.value.search_string
-                  field_to_match {
-                    single_header {
-                      name = statement.value.field_to_match.single_header.name
-                    }
-                  }
-                  text_transformation {
-                    priority = statement.value.text_transformation.priority
-                    type     = statement.value.text_transformation.type
-                  }
-                }
-              }
-            }
-
-            dynamic "statement" {
-              for_each = try(length(rule.value.ip_set_reference_statements), 0) > 2 ? [true] : []
-              content {
-                or_statement {
-                  dynamic "statement" {
-                    for_each = [for ip_set_reference_statement in rule.value.ip_set_reference_statements : ip_set_reference_statement if ip_set_reference_statement.not == false]
-                    content {
-                      ip_set_reference_statement {
-                        arn = statement.value.arn
-                      }
-                    }
-                  }
-                }
-
-                dynamic "statement" {
-                  for_each = [for ip_set_reference_statement in rule.value.ip_set_reference_statements : ip_set_reference_statement if ip_set_reference_statement.not == true]
-                  content {
-                    not_statement {
-                      statement {
-                        ip_set_reference_statement {
-                          arn = statement.value.arn
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-
-            dynamic "statement" {
-              for_each = try(rule.value.byte_match_statement.not, null) == true ? [rule.value.byte_match_statement] : []
+              for_each = length([for ip_set_reference_statement in rule.value.ip_set_reference_statements : ip_set_reference_statement if ip_set_reference_statement.not == true]) == 0 ? [true] : []
               content {
                 not_statement {
                   statement {
                     byte_match_statement {
-                      positional_constraint = statement.value.positional_constraint
-                      search_string         = statement.value.search_string
+                      positional_constraint = rule.value.byte_match_statement.positional_constraint
+                      search_string         = rule.value.byte_match_statement.search_string
                       field_to_match {
                         single_header {
-                          name = statement.value.field_to_match.single_header.name
+                          name = rule.value.byte_match_statement.field_to_match.single_header.name
                         }
                       }
                       text_transformation {
-                        priority = statement.value.text_transformation.priority
-                        type     = statement.value.text_transformation.type
+                        priority = rule.value.byte_match_statement.text_transformation.priority
+                        type     = rule.value.byte_match_statement.text_transformation.type
+                      }
+                    }
+                  }
+                }
+              }
+            }
+
+            dynamic "statement" {
+              for_each = length([for ip_set_reference_statement in rule.value.ip_set_reference_statements : ip_set_reference_statement if ip_set_reference_statement.not == true]) > 0 ? [true] : []
+              content {
+                and_statement {
+                  # The credentials are missing or incorrect
+                  statement {
+                    not_statement {
+                      statement {
+                        byte_match_statement {
+                          positional_constraint = rule.value.byte_match_statement.positional_constraint
+                          search_string         = rule.value.byte_match_statement.search_string
+                          field_to_match {
+                            single_header {
+                              name = rule.value.byte_match_statement.field_to_match.single_header.name
+                            }
+                          }
+                          text_transformation {
+                            priority = rule.value.byte_match_statement.text_transformation.priority
+                            type     = rule.value.byte_match_statement.text_transformation.type
+                          }
+                        }
+                      }
+                    }
+                  }
+
+                  # The IP address is not in any of the IP sets which can bypass the credentials
+                  dynamic "statement" {
+                    for_each = [for ip_set_reference_statement in rule.value.ip_set_reference_statements : ip_set_reference_statement if ip_set_reference_statement.not == true]
+                    content {
+                      not_statement {
+                        statement {
+                          ip_set_reference_statement {
+                            arn = statement.value.arn
+                          }
+                        }
                       }
                     }
                   }
@@ -1569,7 +1606,7 @@ resource "aws_wafv2_web_acl" "distribution_waf" {
         }
 
         dynamic "or_statement" {
-          for_each = try(length(rule.value.ip_set_reference_statements), 0) > 1 ? [true] : []
+          for_each = rule.value.logical_rule == null && try(length(rule.value.ip_set_reference_statements), 0) > 1 ? [true] : []
           content {
             dynamic "statement" {
               for_each = [for ip_set_reference_statement in rule.value.ip_set_reference_statements : ip_set_reference_statement if ip_set_reference_statement.not == false]

@@ -13,12 +13,12 @@ if [ ! -x "$(command -v aws)" ]; then
    echo "Error: AWS CLI not found. See https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html to install the CLI"
 fi
 
-if [ -z $PARAMETER_NAME ]; then
+if [ -z "$PARAMETER_NAME" ]; then
    exitcode=1
    echo "Error: parameter name was not supplied"
 fi
 
-if [ -z $VALUE ]; then
+if [ -z "$VALUE" ]; then
    exitcode=1
    echo "Error: value was not supplied"
 fi
@@ -29,4 +29,4 @@ fi
 
 ## Script
 
-aws ssm put-parameter --name $PARAMETER_NAME --value $VALUE --overwrite
+aws ssm put-parameter --name "$PARAMETER_NAME" --value "$VALUE" --overwrite

@@ -294,7 +294,7 @@ resource "terraform_data" "update_aliases" {
   triggers_replace = [var.continuous_deployment.deployment, try(one(module.public_resources[*].etag), null)]
 
   provisioner "local-exec" {
-    command = "${coalesce(try(var.scripts.update_parameter_script.interpreter, var.scripts.interpreter, null), "/bin/bash")} ${try(var.scripts.update_parameter_script.path, "${path.module}/scripts/update-parameter.sh")}"
+    command = "${coalesce(try(var.scripts.update_parameter_script.interpreter, var.scripts.interpreter, null), "/bin/bash")} ${coalesce(try(var.scripts.update_parameter_script.path, null), "\"${path.module}/scripts/update-parameter.sh\"")}"
 
     environment = merge({
       "PARAMETER_NAME" = one(module.open_next_aliases[*].parameter_name)
@@ -361,11 +361,20 @@ module "s3_assets" {
 # Edge Functions
 
 # As lambda@edge does not support environment variables, the module will injected them at the top of the server code prior to the code being uploaded to AWS, credit to SST for the inspiration behind this. https://github.com/sst/sst/blob/3b792053d90c49d9ca693308646a3389babe9ceb/packages/sst/src/constructs/EdgeFunction.ts#L193
-resource "local_file" "edge_functions_modifications" {
+# The build output is not modified, as the module would be unable to restore the original file when the environment variables change
+resource "local_file" "edge_function_environment" {
   for_each = { for name, edge_function in local.edge_functions : name => edge_function if try(var.edge_functions.function_overrides[name].function_code.zip, null) == null && try(var.edge_functions.function_overrides[name].function_code.s3, null) == null }
 
-  content  = "process.env = { ...process.env, ...${jsonencode(merge(try(coalesce(try(var.edge_functions.function_overrides[each.key].include_open_next_origin_env_variable, null), var.edge_functions.include_open_next_origin_env_variable), true) == true ? local.edge_function_env_variables : {}, try(coalesce(try(var.edge_functions.function_overrides[each.key].additional_environment_variables, null), var.edge_functions.additional_environment_variables), {})))} };\r\n${file("${local.open_next_path_without_folder}/${each.value.bundle}/handler.mjs")}"
-  filename = "${local.open_next_path_without_folder}/${each.value.bundle}/handler.mjs"
+  content  = "process.env = { ...process.env, ...${jsonencode(merge(try(coalesce(try(var.edge_functions.function_overrides[each.key].include_open_next_origin_env_variable, null), var.edge_functions.include_open_next_origin_env_variable), true) == true ? local.edge_function_env_variables : {}, try(coalesce(try(var.edge_functions.function_overrides[each.key].additional_environment_variables, null), var.edge_functions.additional_environment_variables), {})))} };\n"
+  filename = "${local.open_next_path_without_folder}/${each.value.bundle}/open-next-environment.mjs"
+}
+
+resource "local_file" "edge_function_wrapper" {
+  for_each = local_file.edge_function_environment
+
+  # Imports are evaluated in order, so the environment variables are set before the handler is loaded
+  content  = "import \"./open-next-environment.mjs\";\nexport * from \"./handler.mjs\";\n"
+  filename = "${dirname(each.value.filename)}/open-next-wrapper.mjs"
 }
 
 module "edge_function" {
@@ -383,7 +392,8 @@ module "edge_function" {
 
   run_at_edge = true
   runtime     = try(coalesce(try(var.edge_functions.function_overrides[each.key].runtime, null), try(var.edge_functions.runtime, null)), "nodejs20.x")
-  handler     = coalesce(try(var.edge_functions.function_overrides[each.key].function_code.handler, null), "handler.handler")
+  # When the module creates the zip, handler.mjs is loaded by the wrapper so the environment variables are set
+  handler = replace(coalesce(try(var.edge_functions.function_overrides[each.key].function_code.handler, null), "handler.handler"), try(var.edge_functions.function_overrides[each.key].function_code.zip, null) == null && try(var.edge_functions.function_overrides[each.key].function_code.s3, null) == null ? "/^handler\\./" : "/^$/", "open-next-wrapper.")
 
   memory_size = try(coalesce(try(var.edge_functions.function_overrides[each.key].memory_size, null), try(var.edge_functions.memory_size, null)), null)
   timeout     = try(coalesce(try(var.edge_functions.function_overrides[each.key].timeout, null), try(var.edge_functions.timeout, null)), null)
@@ -406,11 +416,12 @@ module "edge_function" {
 # Default Server Function
 
 # As lambda@edge does not support environment variables, the module will injected them at the top of the server code prior to the code being uploaded to AWS, credit to SST for the inspiration behind this. https://github.com/sst/sst/blob/3b792053d90c49d9ca693308646a3389babe9ceb/packages/sst/src/constructs/EdgeFunction.ts#L193
-resource "local_file" "lambda_at_edge_modifications" {
+# The build output is not modified, as the module would be unable to restore the original file when the environment variables change
+resource "local_file" "lambda_at_edge_environment" {
   count = local.server_at_edge && try(var.server_function.function_code.zip, null) == null && try(var.server_function.function_code.s3, null) == null ? 1 : 0
 
-  content  = "process.env = { ...process.env, ...${jsonencode(local.server_function_env_variables)} };\r\n${file("${local.open_next_default_server}/index.mjs")}"
-  filename = "${local.open_next_default_server}/index.mjs"
+  content  = "process.env = { ...process.env, ...${jsonencode(local.server_function_env_variables)} };\n"
+  filename = "${local.open_next_default_server}/open-next-environment.mjs"
 
   lifecycle {
     precondition {
@@ -418,6 +429,14 @@ resource "local_file" "lambda_at_edge_modifications" {
       error_message = "EDGE_LAMBDA backend deployment type is only supported with open next v2"
     }
   }
+}
+
+resource "local_file" "lambda_at_edge_wrapper" {
+  count = length(local_file.lambda_at_edge_environment)
+
+  # Imports are evaluated in order, so the environment variables are set before the handler is loaded
+  content  = "import \"./open-next-environment.mjs\";\nexport * from \"./index.mjs\";\n"
+  filename = "${local.open_next_default_server}/open-next-wrapper.mjs"
 }
 
 module "server_function" {
@@ -433,7 +452,8 @@ module "server_function" {
   }
 
   runtime = var.server_function.runtime
-  handler = try(var.server_function.function_code.handler, "index.handler")
+  # When the module creates the zip for lambda@edge, index.mjs is loaded by the wrapper so the environment variables are set
+  handler = replace(coalesce(try(var.server_function.function_code.handler, null), "index.handler"), local.server_at_edge && try(var.server_function.function_code.zip, null) == null && try(var.server_function.function_code.s3, null) == null ? "/^index\\./" : "/^$/", "open-next-wrapper.")
 
   memory_size = var.server_function.memory_size
   timeout     = var.server_function.timeout
@@ -896,7 +916,7 @@ resource "terraform_data" "isr_table_item" {
   triggers_replace = [local.staging_alias, md5(jsonencode(each.value))]
 
   provisioner "local-exec" {
-    command = "${coalesce(try(var.scripts.save_item_to_dynamo_script.interpreter, var.scripts.interpreter, null), "/bin/bash")} ${coalesce(try(var.scripts.save_item_to_dynamo_script.path, null), "${path.module}/scripts/save-item-to-dynamo.sh")}"
+    command = "${coalesce(try(var.scripts.save_item_to_dynamo_script.interpreter, var.scripts.interpreter, null), "/bin/bash")} ${coalesce(try(var.scripts.save_item_to_dynamo_script.path, null), "\"${path.module}/scripts/save-item-to-dynamo.sh\"")}"
 
     environment = merge({
       "TABLE_NAME" = local.isr_tag_mapping_db_name

@@ -13,7 +13,7 @@ if [ ! -x "$(command -v aws)" ]; then
    echo "Error: AWS CLI not found. See https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html to install the CLI"
 fi
 
-if [ -z $CDN_PRODUCTION_ID ]; then
+if [ -z "$CDN_PRODUCTION_ID" ]; then
    exitcode=1
    echo "Error: production CDN ID was not supplied"
 fi
@@ -24,12 +24,12 @@ fi
 
 ## Script
 
-ETAG=$(aws cloudfront get-distribution --id $CDN_PRODUCTION_ID --query 'ETag' --output text)
+ETAG=$(aws cloudfront get-distribution --id "$CDN_PRODUCTION_ID" --query 'ETag' --output text)
 
-aws cloudfront get-distribution --id $CDN_PRODUCTION_ID | \
+aws cloudfront get-distribution --id "$CDN_PRODUCTION_ID" | \
     jq '.Distribution.DistributionConfig.ContinuousDeploymentPolicyId=""' | \
     jq .Distribution.DistributionConfig > config.json
-aws cloudfront update-distribution --id $CDN_PRODUCTION_ID --distribution-config "file://config.json" --if-match $ETAG > /dev/null
+aws cloudfront update-distribution --id "$CDN_PRODUCTION_ID" --distribution-config "file://config.json" --if-match "$ETAG" > /dev/null
 
 rm config.json
 
@@ -37,7 +37,7 @@ DESIRED_STATE="Deployed"
 INTERVAL=60
 
 while true; do
-    STATUS=$(aws cloudfront get-distribution --id $CDN_PRODUCTION_ID --query 'Distribution.Status' --output text)
+    STATUS=$(aws cloudfront get-distribution --id "$CDN_PRODUCTION_ID" --query 'Distribution.Status' --output text)
 
     if [ "$STATUS" == "$DESIRED_STATE" ]; then
         echo "Distribution $CDN_PRODUCTION_ID reached state $DESIRED_STATE."

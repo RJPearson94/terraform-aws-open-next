@@ -13,22 +13,22 @@ if [ ! -x "$(command -v aws)" ]; then
    echo "Error: AWS CLI not found. See https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html to install the CLI"
 fi
 
-if [ -z $SOURCE ]; then 
+if [ -z "$SOURCE" ]; then
    exitcode=1
    echo "Error: source was not supplied"
 fi
 
-if [ -z $BUCKET_NAME ]; then
+if [ -z "$BUCKET_NAME" ]; then
    exitcode=1
    echo "Error: bucket name was not supplied"
 fi
 
-if [ -z $KEY ]; then
+if [ -z "$KEY" ]; then
    exitcode=1
    echo "Error: key was not supplied"
 fi
 
-if [[ -z $CONTENT_TYPE ]]; then 
+if [[ -z "$CONTENT_TYPE" ]]; then
    exitcode=1
    echo "Error: content type was not supplied"
 fi

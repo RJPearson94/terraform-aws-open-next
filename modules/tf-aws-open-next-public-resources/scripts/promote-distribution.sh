@@ -13,22 +13,22 @@ if [ ! -x "$(command -v aws)" ]; then
    echo "Error: AWS CLI not found. See https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html to install the CLI"
 fi
 
-if [ -z $CDN_PRODUCTION_ID ]; then
+if [ -z "$CDN_PRODUCTION_ID" ]; then
    exitcode=1
    echo "Error: production CDN ID was not supplied"
 fi
 
-if [ -z $CDN_STAGING_ID ]; then
+if [ -z "$CDN_STAGING_ID" ]; then
    exitcode=1
    echo "Error: staging CDN ID was not supplied"
 fi
 
-if [ -z $CDN_PRODUCTION_ETAG ]; then
+if [ -z "$CDN_PRODUCTION_ETAG" ]; then
    exitcode=1
    echo "Error: production CDN ETag was not supplied"
 fi
 
-if [ -z $CDN_STAGING_ETAG ]; then
+if [ -z "$CDN_STAGING_ETAG" ]; then
    exitcode=1
    echo "Error: staging CDN ETag was not supplied"
 fi
@@ -39,13 +39,13 @@ fi
 
 ## Script
 
-aws cloudfront update-distribution-with-staging-config --id $CDN_PRODUCTION_ID --staging-distribution-id $CDN_STAGING_ID --if-match "$CDN_PRODUCTION_ETAG,$CDN_STAGING_ETAG" > /dev/null
+aws cloudfront update-distribution-with-staging-config --id "$CDN_PRODUCTION_ID" --staging-distribution-id "$CDN_STAGING_ID" --if-match "$CDN_PRODUCTION_ETAG,$CDN_STAGING_ETAG" > /dev/null
 
 DESIRED_STATE="Deployed"
 INTERVAL=60
 
 while true; do
-    STATUS=$(aws cloudfront get-distribution --id $CDN_PRODUCTION_ID --query 'Distribution.Status' --output text)
+    STATUS=$(aws cloudfront get-distribution --id "$CDN_PRODUCTION_ID" --query 'Distribution.Status' --output text)
 
     if [ "$STATUS" == "$DESIRED_STATE" ]; then
         echo "Distribution $CDN_PRODUCTION_ID reached state $DESIRED_STATE."
