@@ -41,7 +41,7 @@ Below is the documentation for the Terraform module, outlining the providers, mo
 
 By default, the module will zip all the necessary open-next artefacts as part of a Terraform deployment. To facilitate this, the .open-next folders need to be stored locally.
 
-You can also choose to upload the artefacts to S3 and pass the reference in.
+You can also choose to upload the code for individual functions to S3 and pass the reference in. The assets, cache and `open-next.output.json` still need to be stored locally. If your build is stored in S3, see the [build artefacts in S3 docs](https://github.com/RJPearson94/terraform-aws-open-next/blob/main/docs/build-artefacts-in-s3.md) for how to download it before running Terraform.
 
 _Note:_ the logic to automatically inject environment variables for lambda@edge functions will not run if you choose this option
 
