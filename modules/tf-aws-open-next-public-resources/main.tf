@@ -465,6 +465,7 @@ module "auth_function" {
     create = false
   }
 
+  iam      = var.auth_function.iam
   timeouts = var.auth_function.timeouts
 
   providers = {
@@ -1132,7 +1133,7 @@ resource "aws_cloudfront_distribution" "staging_distribution" {
     }
   }
 
-  aliases = local.aliases
+  # CloudFront rejects aliases on staging distributions, they are only valid on the production distribution
 }
 
 resource "aws_cloudfront_continuous_deployment_policy" "continuous_deployment_policy" {

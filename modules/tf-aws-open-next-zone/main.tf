@@ -248,7 +248,7 @@ module "public_resources" {
   price_class               = var.distribution.price_class
   geo_restrictions          = var.distribution.geo_restrictions
   x_forwarded_host_function = var.distribution.x_forwarded_host_function
-  auth_function             = var.distribution.auth_function
+  auth_function             = merge(var.distribution.auth_function, { iam = try(coalesce(try(var.distribution.auth_function.iam, null), var.iam), null) })
   lambda_url_oac            = var.distribution.lambda_url_oac
   cache_policy              = var.distribution.cache_policy
   response_headers          = var.distribution.response_headers
@@ -537,7 +537,7 @@ module "additional_server_function" {
 
   architecture   = coalesce(try(var.additional_server_functions.function_overrides[each.key].function_architecture, var.additional_server_functions.function_architecture), "x86_64")
   cloudwatch_log = local.log_groups[each.key] != null ? merge(local.log_groups[each.key], local.log_groups[each.key].deployment == "SHARED_PER_ZONE" ? { deployment = "USE_EXISTING", name = one(aws_cloudwatch_log_group.log_group[*].name) } : {}) : null
-  iam            = try(var.additional_server_functions.function_overrides[each.key].iam, var.additional_server_functions.iam)
+  iam            = try(coalesce(try(var.additional_server_functions.function_overrides[each.key].iam, null), try(var.additional_server_functions.iam, null), var.iam), null)
   logging_config = try(coalesce(try(var.additional_server_functions.function_overrides[each.key].logging_config, null), try(var.additional_server_functions.logging_config, null), try(var.logging_config, null)), null)
   vpc            = try(var.additional_server_functions.function_overrides[each.key].vpc, var.additional_server_functions.vpc)
   xray_tracing   = try(coalesce(try(var.additional_server_functions.function_overrides[each.key].xray_tracing, null), try(var.additional_server_functions.xray_tracing, null), try(var.xray_tracing, null)), null)
@@ -571,7 +571,7 @@ resource "aws_lambda_permission" "additional_server_function_url_permission" {
   for_each = merge([
     for key, additional_server_function in local.additional_server_functions : {
       for lambda_permission_key, lambda_permissions in local.lambda_permissions : "${key}-${lambda_permission_key}" => merge({ name = key }, additional_server_function, lambda_permissions)
-    } if try(var.additional_server_functions.function_overrides[key].backend_deployment_type, var.additional_server_functions.backend_deployment_type) != "REGIONAL_LAMBDA_WITH_OAC"
+    } if lookup(local.auth_options, try(var.additional_server_functions.function_overrides[key].backend_deployment_type, var.additional_server_functions.backend_deployment_type), null) == "OAC"
   ]...)
 
   action                 = "lambda:InvokeFunctionUrl"
@@ -587,7 +587,7 @@ resource "aws_lambda_permission" "additional_server_function_invoke_permission" 
   for_each = merge([
     for key, additional_server_function in local.additional_server_functions : {
       for lambda_permission_key, lambda_permissions in local.lambda_permissions : "${key}-${lambda_permission_key}" => merge({ name = key }, additional_server_function, lambda_permissions)
-    } if try(var.additional_server_functions.function_overrides[key].backend_deployment_type, var.additional_server_functions.backend_deployment_type) != "REGIONAL_LAMBDA_WITH_OAC"
+    } if lookup(local.auth_options, try(var.additional_server_functions.function_overrides[key].backend_deployment_type, var.additional_server_functions.backend_deployment_type), null) == "OAC"
   ]...)
 
   action                   = "lambda:InvokeFunction"
