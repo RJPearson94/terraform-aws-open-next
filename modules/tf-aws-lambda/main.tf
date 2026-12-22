@@ -154,13 +154,20 @@ resource "aws_iam_role" "lambda_iam" {
   assume_role_policy = jsonencode({
     "Version" : "2012-10-17",
     "Statement" : concat([
-      {
+      # Edge functions are excluded as AWS does not document whether aws:SourceAccount is sent when the role is assumed for Lambda@Edge
+      merge({
         "Action" : "sts:AssumeRole",
         "Principal" : {
           "Service" : "lambda.amazonaws.com"
         },
         "Effect" : "Allow"
-      }
+        }, var.run_at_edge ? {} : {
+        "Condition" : {
+          "StringEquals" : {
+            "aws:SourceAccount" : data.aws_caller_identity.current.account_id
+          }
+        }
+      })
       ], var.run_at_edge ? [
       {
         "Action" : "sts:AssumeRole",
