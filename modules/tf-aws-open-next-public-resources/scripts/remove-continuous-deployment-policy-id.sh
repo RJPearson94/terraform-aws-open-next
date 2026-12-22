@@ -24,14 +24,16 @@ fi
 
 ## Script
 
+# Use a unique file as the script can run for multiple distributions at the same time
+CONFIG_FILE=$(mktemp)
+trap 'rm -f "$CONFIG_FILE"' EXIT
+
 ETAG=$(aws cloudfront get-distribution --id "$CDN_PRODUCTION_ID" --query 'ETag' --output text)
 
 aws cloudfront get-distribution --id "$CDN_PRODUCTION_ID" | \
     jq '.Distribution.DistributionConfig.ContinuousDeploymentPolicyId=""' | \
-    jq .Distribution.DistributionConfig > config.json
-aws cloudfront update-distribution --id "$CDN_PRODUCTION_ID" --distribution-config "file://config.json" --if-match "$ETAG" > /dev/null
-
-rm config.json
+    jq .Distribution.DistributionConfig > "$CONFIG_FILE"
+aws cloudfront update-distribution --id "$CDN_PRODUCTION_ID" --distribution-config "file://$CONFIG_FILE" --if-match "$ETAG" > /dev/null
 
 DESIRED_STATE="Deployed"
 INTERVAL=60
