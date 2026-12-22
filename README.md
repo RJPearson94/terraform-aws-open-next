@@ -87,9 +87,24 @@ If you are still using open next v2.x, you can set the `open_next_version` varia
 
 If you want to migrate from Open Next v2 to v3, see the [migration guide](https://open-next.js.org/migration#from-opennext-v2), which the Open Next team created.
 
+### From 3.7.x to 3.8.x
+
+- The minimum version of the AWS provider is now 6.29.0. Run `terraform init -upgrade` to update it
+- If you use edge functions, run a new Open Next build before upgrading. Previous versions of the module changed `handler.mjs` in the build output, so reusing an old build can cause the apply to fail
+- Review the plan before applying it, as some settings that were previously ignored now take effect. This includes `behaviours`, `prefix_path_overrides` and `logging_config` in the multi-zone module, and `additional_environment_variables` and `function_code.handler` for additional server functions. See the [release notes](https://github.com/RJPearson94/terraform-aws-open-next/releases/tag/v3.8.0) for the full list
+- When continuous deployment is active, old build files under `_next/` are now deleted from S3. The credentials used by the AWS CLI need permission to list the bucket and delete objects
+
+You will see the following changes in the plan:
+
+- The trust policy for the role of each regional function is updated in place, to only allow your AWS account
+- Edge functions are redeployed, as the handler is now `open-next-wrapper.handler`
+- The `opennext` function URLs are moved in the state. They are not recreated
+
+**NOTE:** If you set custom `aliases`, creating the function URLs for the first time can fail with a `ResourceConflictException`. If this happens, run `terraform apply -parallelism=1`
+
 ## Deployment options
 
-Below are diagrams of the possible architecture combinations that can configured using v2 of this module. For each of the architectures, the following components are optional:
+Below are diagrams of the possible architecture combinations that can be configured using v3 of this module. For each of the architectures, the following components are optional:
 
 - Route 53 (A and AAAA records)
 - WAF
@@ -100,7 +115,7 @@ Below are diagrams of the possible architecture combinations that can configured
 
 ### Single Zone
 
-![Single Zone Complete](https://raw.githubusercontent.com/RJPearson94/terraform-aws-open-next/v3.7.1/docs/diagrams/Single%20Zone.png)
+![Single Zone Complete](https://raw.githubusercontent.com/RJPearson94/terraform-aws-open-next/v3.8.0/docs/diagrams/Single%20Zone.png)
 
 #### Terraform
 
@@ -109,7 +124,7 @@ data "aws_caller_identity" "current" {}
 
 module "single_zone" {
   source  = "RJPearson94/open-next/aws//modules/tf-aws-open-next-zone"
-  version = ">= 2.0.0, < 3.0.0"
+  version = ">= 3.8.0, < 4.0.0"
 
   prefix = "open-next-${data.aws_caller_identity.current.account_id}"
   folder_path = "./.open-next"
@@ -120,7 +135,7 @@ module "single_zone" {
 
 ```hcl
 terraform {
-  source          = "tfr://registry.terraform.io/RJPearson94/open-next/aws//modules/tf-aws-open-next-zone?version=v3.7.1"
+  source          = "tfr://registry.terraform.io/RJPearson94/open-next/aws//modules/tf-aws-open-next-zone?version=v3.8.0"
   include_in_copy = ["./.open-next"]
 }
 
@@ -132,7 +147,7 @@ inputs = {
 
 ### Multi-Zone - Independent Zones
 
-![Multi Zone - Independent Zones](https://raw.githubusercontent.com/RJPearson94/terraform-aws-open-next/v3.7.1/docs/diagrams/Multi%20Zone%20-%20Independent%20Zones.png)
+![Multi Zone - Independent Zones](https://raw.githubusercontent.com/RJPearson94/terraform-aws-open-next/v3.8.0/docs/diagrams/Multi%20Zone%20-%20Independent%20Zones.png)
 
 #### Terraform
 
@@ -141,7 +156,7 @@ data "aws_caller_identity" "current" {}
 
 module "independent_zones" {
   source  = "RJPearson94/open-next/aws//modules/tf-aws-open-next-multi-zone"
-  version = ">= 2.0.0, < 3.0.0"
+  version = ">= 3.8.0, < 4.0.0"
 
   prefix = "open-next-ind-${data.aws_caller_identity.current.account_id}"
   deployment = "INDEPENDENT_ZONES"
@@ -162,7 +177,7 @@ module "independent_zones" {
 
 ```hcl
 terraform {
-  source          = "tfr://registry.terraform.io/RJPearson94/open-next/aws//modules/tf-aws-open-next-multi-zone?version=v3.7.1"
+  source          = "tfr://registry.terraform.io/RJPearson94/open-next/aws//modules/tf-aws-open-next-multi-zone?version=v3.8.0"
   include_in_copy = ["./docs/.open-next", "./home/.open-next"]
 }
 
@@ -186,7 +201,7 @@ _Note:_ If you use tools like Terragrunt or CDKTF, you can use the Single Zone m
 
 ### Multi-Zone - Shared Distribution
 
-![Multi Zone - Shared Distribution](https://raw.githubusercontent.com/RJPearson94/terraform-aws-open-next/v3.7.1/docs/diagrams/Multi%20Zone%20-%20Shared%20Distribution.png)
+![Multi Zone - Shared Distribution](https://raw.githubusercontent.com/RJPearson94/terraform-aws-open-next/v3.8.0/docs/diagrams/Multi%20Zone%20-%20Shared%20Distribution.png)
 
 #### Terraform
 
@@ -195,7 +210,7 @@ data "aws_caller_identity" "current" {}
 
 module "shared_distribution" {
   source  = "RJPearson94/open-next/aws//modules/tf-aws-open-next-multi-zone"
-  version = ">= 2.0.0, < 3.0.0"
+  version = ">= 3.8.0, < 4.0.0"
 
   prefix = "open-next-sd-${data.aws_caller_identity.current.account_id}"
   deployment = "SHARED_DISTRIBUTION"
@@ -216,7 +231,7 @@ module "shared_distribution" {
 
 ```hcl
 terraform {
-  source          = "tfr://registry.terraform.io/RJPearson94/open-next/aws//modules/tf-aws-open-next-multi-zone?version=v3.7.1"
+  source          = "tfr://registry.terraform.io/RJPearson94/open-next/aws//modules/tf-aws-open-next-multi-zone?version=v3.8.0"
   include_in_copy = ["./docs/.open-next", "./home/.open-next"]
 }
 
@@ -238,7 +253,7 @@ inputs = {
 
 ### Multi-Zone - Shared Distribution and Bucket
 
-![Multi Zone - Shared Distribution and Bucket](https://raw.githubusercontent.com/RJPearson94/terraform-aws-open-next/v3.7.1/docs/diagrams/Multi%20Zone%20-%20Shared%20Distribution%20and%20Bucket.png)
+![Multi Zone - Shared Distribution and Bucket](https://raw.githubusercontent.com/RJPearson94/terraform-aws-open-next/v3.8.0/docs/diagrams/Multi%20Zone%20-%20Shared%20Distribution%20and%20Bucket.png)
 
 #### Terraform
 
@@ -247,7 +262,7 @@ data "aws_caller_identity" "current" {}
 
 module "shared_distribution_and_bucket" {
   source  = "RJPearson94/open-next/aws//modules/tf-aws-open-next-multi-zone"
-  version = ">= 2.0.0, < 3.0.0"
+  version = ">= 3.8.0, < 4.0.0"
 
   prefix = "open-next-sb-${data.aws_caller_identity.current.account_id}"
   deployment = "SHARED_DISTRIBUTION_AND_BUCKET"
@@ -268,7 +283,7 @@ module "shared_distribution_and_bucket" {
 
 ```hcl
 terraform {
-  source          = "tfr://registry.terraform.io/RJPearson94/open-next/aws//modules/tf-aws-open-next-multi-zone?version=2.0.2"
+  source          = "tfr://registry.terraform.io/RJPearson94/open-next/aws//modules/tf-aws-open-next-multi-zone?version=v3.8.0"
   include_in_copy = ["./docs/.open-next", "./home/.open-next"]
 }
 
@@ -290,7 +305,11 @@ inputs = {
 
 ## Custom Domains
 
-For information on managing custom domains, see the [domain config documentation](https://github.com/RJPearson94/terraform-aws-open-next/blob/v3.7.1/docs/domain-config.md)
+For information on managing custom domains, see the [domain config documentation](https://github.com/RJPearson94/terraform-aws-open-next/blob/v3.8.0/docs/domain-config.md)
+
+## Build artefacts in S3
+
+If your Open Next build is stored in S3, see the [build artefacts in S3 documentation](https://github.com/RJPearson94/terraform-aws-open-next/blob/v3.8.0/docs/build-artefacts-in-s3.md)
 
 ## Examples
 
