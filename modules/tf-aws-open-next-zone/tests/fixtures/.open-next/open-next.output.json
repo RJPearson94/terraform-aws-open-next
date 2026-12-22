@@ -37,7 +37,10 @@
     { "pattern": "_next/*", "origin": "s3" }
   ],
   "additionalProps": {
-    "revalidationFunction": { "handler": "index.handler", "bundle": ".open-next/revalidation-function" },
-    "warmer": { "handler": "index.handler", "bundle": ".open-next/warmer-function" }
+    "disableIncrementalCache": false,
+    "disableTagCache": false,
+    "initializationFunction": { "handler": "index.handler", "bundle": ".open-next/dynamodb-provider" },
+    "warmer": { "handler": "index.handler", "bundle": ".open-next/warmer-function" },
+    "revalidationFunction": { "handler": "index.handler", "bundle": ".open-next/revalidation-function" }
   }
 }
