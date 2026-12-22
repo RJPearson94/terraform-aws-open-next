@@ -42,6 +42,9 @@ locals {
   image_optimisation_function = local.origins != null ? lookup(local.origins, "imageOptimizer", {}) : {}
   additional_server_functions = local.origins != null ? { for name, details in local.origins : name => details if contains(["s3", "imageOptimizer", "default"], name) == false } : {}
 
+  # Settings which are not set in function_overrides fall back to the additional_server_functions settings
+  additional_server_function_deployment_types = { for name in keys(local.additional_server_functions) : name => coalesce(try(var.additional_server_functions.function_overrides[name].backend_deployment_type, null), var.additional_server_functions.backend_deployment_type) }
+
   create_distribution = var.distribution.deployment == "CREATE"
 
   staging_alias    = var.aliases != null ? var.aliases.staging : one(module.open_next_aliases[*].alias_details.staging)
@@ -106,13 +109,13 @@ locals {
       backend_name        = module.additional_server_function[name].name
       arn                 = module.additional_server_function[name].arn
       path                = null
-      auth                = lookup(local.auth_options, try(var.additional_server_functions.function_overrides[name].backend_deployment_type, var.additional_server_functions.backend_deployment_type), null)
+      auth                = lookup(local.auth_options, local.additional_server_function_deployment_types[name], null)
       headers             = null
       keepalive_timeout   = try(coalesce(try(var.additional_server_functions.function_overrides[name].origin_timeouts.keepalive_timeout, null), try(var.additional_server_functions.origin_timeouts.keepalive_timeout, null), try(var.origin_timeouts.keepalive_timeout, null)), null)
       read_timeout        = try(coalesce(try(var.additional_server_functions.function_overrides[name].origin_timeouts.read_timeout, null), try(var.additional_server_functions.origin_timeouts.read_timeout, null), try(var.origin_timeouts.read_timeout, null)), null)
       connection_attempts = try(coalesce(try(var.additional_server_functions.function_overrides[name].origin_timeouts.connection_attempts, null), try(var.additional_server_functions.origin_timeouts.connection_attempts, null), try(var.origin_timeouts.connection_attempts, null)), null)
       connection_timeout  = try(coalesce(try(var.additional_server_functions.function_overrides[name].origin_timeouts.connection_timeout, null), try(var.additional_server_functions.origin_timeouts.connection_timeout, null), try(var.origin_timeouts.connection_timeout, null)), null)
-    } if try(var.additional_server_functions.function_overrides[name].backend_deployment_type, var.additional_server_functions.backend_deployment_type) != "EDGE_LAMBDA" }
+    } if local.additional_server_function_deployment_types[name] != "EDGE_LAMBDA" }
   )
   zone = {
     reinvalidation_hash = sha1(join("-", concat(module.s3_assets.file_hashes, [try(module.server_function.version, "")], [for edge_function in module.edge_function : edge_function.version], [for additional_server_function in module.additional_server_function : additional_server_function.version])))
@@ -227,7 +230,7 @@ locals {
     } : null
   }]
 
-  log_groups = { for name, log_group in merge(concat([{ default_server = try(var.server_function.cloudwatch_log, null) }, { warmer = try(var.warmer_function.cloudwatch_log, null) }, { image_optimisation = try(var.image_optimisation_function.cloudwatch_log, null) }, { revalidation = try(var.revalidation_function.cloudwatch_log, null) }], [for name in keys(local.additional_server_functions) : { "${name}" = try(var.additional_server_functions.function_overrides[name].cloudwatch_log, var.additional_server_functions.cloudwatch_log, null) }])...) : name => try(coalesce(log_group, var.cloudwatch_log), null) }
+  log_groups = { for name, log_group in merge(concat([{ default_server = try(var.server_function.cloudwatch_log, null) }, { warmer = try(var.warmer_function.cloudwatch_log, null) }, { image_optimisation = try(var.image_optimisation_function.cloudwatch_log, null) }, { revalidation = try(var.revalidation_function.cloudwatch_log, null) }], [for name in keys(local.additional_server_functions) : { "${name}" = try(coalesce(var.additional_server_functions.function_overrides[name].cloudwatch_log, var.additional_server_functions.cloudwatch_log), var.additional_server_functions.cloudwatch_log, null) }])...) : name => try(coalesce(log_group, var.cloudwatch_log), null) }
 }
 
 module "public_resources" {
@@ -513,11 +516,11 @@ module "additional_server_function" {
     s3 = try(var.additional_server_functions.function_overrides[each.key].function_code.s3, null)
   }
 
-  runtime = try(var.additional_server_functions.function_overrides[each.key].runtime, var.additional_server_functions.runtime)
+  runtime = coalesce(try(var.additional_server_functions.function_overrides[each.key].runtime, null), var.additional_server_functions.runtime)
   handler = try(coalesce(try(var.additional_server_functions.function_overrides[each.key].handler, null), try(var.additional_server_functions.handler, null)), "index.handler")
 
-  memory_size = try(var.additional_server_functions.function_overrides[each.key].memory_size, var.additional_server_functions.memory_size)
-  timeout     = try(var.additional_server_functions.function_overrides[each.key].timeout, var.additional_server_functions.timeout)
+  memory_size = coalesce(try(var.additional_server_functions.function_overrides[each.key].memory_size, null), var.additional_server_functions.memory_size)
+  timeout     = coalesce(try(var.additional_server_functions.function_overrides[each.key].timeout, null), var.additional_server_functions.timeout)
 
   layers = try(coalesce(try(var.additional_server_functions.function_overrides[each.key].layers, null), try(var.additional_server_functions.layers, null), try(var.layers, null)), null)
 
@@ -528,18 +531,18 @@ module "additional_server_function" {
     try(coalesce(try(var.additional_server_functions.function_overrides[each.key].iam_policies.include_tag_mapping_db_access, null), try(var.additional_server_functions.iam_policies.include_tag_mapping_db_access, null)), false) == true ? local.tag_mapping_iam_policies : []
   )
 
-  environment_variables = try(var.additional_server_functions.function_overrides[each.key].backend_deployment_type, var.additional_server_functions.backend_deployment_type) == "EDGE_LAMBDA" ? {} : merge(
+  environment_variables = local.additional_server_function_deployment_types[each.key] == "EDGE_LAMBDA" ? {} : merge(
     try(coalesce(try(var.additional_server_functions.function_overrides[each.key].iam_policies.include_bucket_access, null), try(var.additional_server_functions.iam_policies.include_bucket_access, null)), false) == true ? local.cache_bucket_env_variables : {},
     try(coalesce(try(var.additional_server_functions.function_overrides[each.key].iam_policies.include_revalidation_queue_access, null), try(var.additional_server_functions.iam_policies.include_revalidation_queue_access, null)), false) == true ? local.revalidation_queue_env_variables : {},
     try(coalesce(try(var.additional_server_functions.function_overrides[each.key].iam_policies.include_tag_mapping_db_access, null), try(var.additional_server_functions.iam_policies.include_tag_mapping_db_access, null)), false) == true ? local.tag_mapping_env_variables : {},
     try(coalesce(try(var.additional_server_functions.function_overrides[each.key].iam_policies.additional_environment_variables, null), try(var.additional_server_functions.iam_policies.additional_environment_variables, null)), {})
   )
 
-  architecture   = coalesce(try(var.additional_server_functions.function_overrides[each.key].function_architecture, var.additional_server_functions.function_architecture), "x86_64")
+  architecture   = coalesce(try(var.additional_server_functions.function_overrides[each.key].function_architecture, null), var.additional_server_functions.function_architecture, "x86_64")
   cloudwatch_log = local.log_groups[each.key] != null ? merge(local.log_groups[each.key], local.log_groups[each.key].deployment == "SHARED_PER_ZONE" ? { deployment = "USE_EXISTING", name = one(aws_cloudwatch_log_group.log_group[*].name) } : {}) : null
   iam            = try(coalesce(try(var.additional_server_functions.function_overrides[each.key].iam, null), try(var.additional_server_functions.iam, null), var.iam), null)
   logging_config = try(coalesce(try(var.additional_server_functions.function_overrides[each.key].logging_config, null), try(var.additional_server_functions.logging_config, null), try(var.logging_config, null)), null)
-  vpc            = try(var.additional_server_functions.function_overrides[each.key].vpc, var.additional_server_functions.vpc)
+  vpc            = try(coalesce(try(var.additional_server_functions.function_overrides[each.key].vpc, null), var.additional_server_functions.vpc), null)
   xray_tracing   = try(coalesce(try(var.additional_server_functions.function_overrides[each.key].xray_tracing, null), try(var.additional_server_functions.xray_tracing, null), try(var.xray_tracing, null)), null)
 
   prefix = var.prefix
@@ -553,13 +556,13 @@ module "additional_server_function" {
 
   function_url = {
     create              = true
-    authorization_type  = try(contains(["OAC", "AUTH_LAMBDA"], lookup(local.auth_options, try(var.additional_server_functions.function_overrides[each.key].backend_deployment_type, var.additional_server_functions.backend_deployment_type), "")), false) ? "AWS_IAM" : "NONE"
-    allow_any_principal = try(var.additional_server_functions.function_overrides[each.key].backend_deployment_type, var.additional_server_functions.backend_deployment_type) != "REGIONAL_LAMBDA_WITH_OAC"
-    enable_streaming    = coalesce(try(var.additional_server_functions.function_overrides[each.key].enable_streaming, var.additional_server_functions.enable_streaming, null), try(each.value.streaming, null), false)
+    authorization_type  = try(contains(["OAC", "AUTH_LAMBDA"], lookup(local.auth_options, local.additional_server_function_deployment_types[each.key], "")), false) ? "AWS_IAM" : "NONE"
+    allow_any_principal = local.additional_server_function_deployment_types[each.key] != "REGIONAL_LAMBDA_WITH_OAC"
+    enable_streaming    = coalesce(try(var.additional_server_functions.function_overrides[each.key].enable_streaming, null), var.additional_server_functions.enable_streaming, try(each.value.streaming, null), false)
   }
 
   scripts  = var.scripts
-  timeouts = try(var.additional_server_functions.function_overrides[each.key].timeouts, var.additional_server_functions.timeouts)
+  timeouts = try(coalesce(try(var.additional_server_functions.function_overrides[each.key].timeouts, null), var.additional_server_functions.timeouts), null)
 
   providers = {
     aws     = aws.server_function
@@ -571,7 +574,7 @@ resource "aws_lambda_permission" "additional_server_function_url_permission" {
   for_each = merge([
     for key, additional_server_function in local.additional_server_functions : {
       for lambda_permission_key, lambda_permissions in local.lambda_permissions : "${key}-${lambda_permission_key}" => merge({ name = key }, additional_server_function, lambda_permissions)
-    } if lookup(local.auth_options, try(var.additional_server_functions.function_overrides[key].backend_deployment_type, var.additional_server_functions.backend_deployment_type), null) == "OAC"
+    } if lookup(local.auth_options, local.additional_server_function_deployment_types[key], null) == "OAC"
   ]...)
 
   action                 = "lambda:InvokeFunctionUrl"
@@ -587,7 +590,7 @@ resource "aws_lambda_permission" "additional_server_function_invoke_permission" 
   for_each = merge([
     for key, additional_server_function in local.additional_server_functions : {
       for lambda_permission_key, lambda_permissions in local.lambda_permissions : "${key}-${lambda_permission_key}" => merge({ name = key }, additional_server_function, lambda_permissions)
-    } if lookup(local.auth_options, try(var.additional_server_functions.function_overrides[key].backend_deployment_type, var.additional_server_functions.backend_deployment_type), null) == "OAC"
+    } if lookup(local.auth_options, local.additional_server_function_deployment_types[key], null) == "OAC"
   ]...)
 
   action                   = "lambda:InvokeFunction"

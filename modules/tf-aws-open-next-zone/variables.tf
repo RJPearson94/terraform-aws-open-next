@@ -292,16 +292,16 @@ EOF
           object_version = optional(string)
         }))
       }))
-      runtime                               = optional(string, "nodejs20.x")
-      timeout                               = optional(number, 10)
-      memory_size                           = optional(number, 512)
-      include_open_next_origin_env_variable = optional(bool, true)
-      additional_environment_variables      = optional(map(string), {})
+      runtime                               = optional(string)
+      timeout                               = optional(number)
+      memory_size                           = optional(number)
+      include_open_next_origin_env_variable = optional(bool)
+      additional_environment_variables      = optional(map(string))
       additional_iam_policies = optional(list(object({
         name   = string,
         arn    = optional(string)
         policy = optional(string)
-      })), [])
+      })))
       iam = optional(object({
         path                 = optional(string)
         permissions_boundary = optional(string)
@@ -310,7 +310,7 @@ EOF
         create = optional(string)
         update = optional(string)
         delete = optional(string)
-      }), {})
+      }))
     })), {})
   })
   default = {}
@@ -502,23 +502,23 @@ EOF
         }))
       }))
       enable_streaming                 = optional(bool)
-      runtime                          = optional(string, "nodejs20.x")
-      backend_deployment_type          = optional(string, "REGIONAL_LAMBDA")
-      timeout                          = optional(number, 10)
-      memory_size                      = optional(number, 1024)
+      runtime                          = optional(string)
+      backend_deployment_type          = optional(string)
+      timeout                          = optional(number)
+      memory_size                      = optional(number)
       function_architecture            = optional(string)
       layers                           = optional(list(string))
-      additional_environment_variables = optional(map(string), {})
+      additional_environment_variables = optional(map(string))
       iam_policies = optional(object({
-        include_bucket_access             = optional(bool, false)
-        include_revalidation_queue_access = optional(bool, false)
-        include_tag_mapping_db_access     = optional(bool, false)
-      }), {})
+        include_bucket_access             = optional(bool)
+        include_revalidation_queue_access = optional(bool)
+        include_tag_mapping_db_access     = optional(bool)
+      }))
       additional_iam_policies = optional(list(object({
         name   = string,
         arn    = optional(string)
         policy = optional(string)
-      })), [])
+      })))
       vpc = optional(object({
         security_group_ids = list(string),
         subnet_ids         = list(string)
@@ -553,13 +553,13 @@ EOF
         create = optional(string)
         update = optional(string)
         delete = optional(string)
-      }), {})
+      }))
     })), {})
   })
   default = {}
 
   validation {
-    condition     = contains(["REGIONAL_LAMBDA_WITH_AUTH_LAMBDA", "REGIONAL_LAMBDA_WITH_OAC", "REGIONAL_LAMBDA_WITH_OAC_AND_ANY_PRINCIPAL", "REGIONAL_LAMBDA"], var.additional_server_functions.backend_deployment_type) && alltrue([for name, function_override in var.additional_server_functions.function_overrides : contains(["REGIONAL_LAMBDA_WITH_AUTH_LAMBDA", "REGIONAL_LAMBDA_WITH_OAC", "REGIONAL_LAMBDA_WITH_OAC_AND_ANY_PRINCIPAL", "REGIONAL_LAMBDA", "EDGE_LAMBDA"], function_override.backend_deployment_type)])
+    condition     = contains(["REGIONAL_LAMBDA_WITH_AUTH_LAMBDA", "REGIONAL_LAMBDA_WITH_OAC", "REGIONAL_LAMBDA_WITH_OAC_AND_ANY_PRINCIPAL", "REGIONAL_LAMBDA"], var.additional_server_functions.backend_deployment_type) && alltrue([for name, function_override in var.additional_server_functions.function_overrides : contains(["REGIONAL_LAMBDA_WITH_AUTH_LAMBDA", "REGIONAL_LAMBDA_WITH_OAC", "REGIONAL_LAMBDA_WITH_OAC_AND_ANY_PRINCIPAL", "REGIONAL_LAMBDA", "EDGE_LAMBDA"], coalesce(function_override.backend_deployment_type, var.additional_server_functions.backend_deployment_type))])
     error_message = "The backend deployment type of all additional functions must be one of REGIONAL_LAMBDA_WITH_AUTH_LAMBDA, REGIONAL_LAMBDA_WITH_OAC, REGIONAL_LAMBDA_WITH_OAC_AND_ANY_PRINCIPAL or REGIONAL_LAMBDA"
   }
 }
