@@ -13,7 +13,7 @@ if [ ! -x "$(command -v aws)" ]; then
    echo "Error: AWS CLI not found. See https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html to install the CLI"
 fi
 
-if [ -z $CDN_ID ]; then
+if [ -z "$CDN_ID" ]; then
    exitcode=1
    echo "Error: CDN ID was not supplied"
 fi
@@ -24,12 +24,12 @@ fi
 
 ## Script
 
-INVALIDATION_ID=$(aws cloudfront create-invalidation --distribution-id $CDN_ID --paths "/*" --query 'Invalidation.Id' --output text)
+INVALIDATION_ID=$(aws cloudfront create-invalidation --distribution-id "$CDN_ID" --paths "/*" --query 'Invalidation.Id' --output text)
 DESIRED_STATE="Completed"
 INTERVAL=30
 
 while true; do
-    STATUS=$(aws cloudfront get-invalidation --id $INVALIDATION_ID --distribution-id $CDN_ID --query 'Invalidation.Status' --output text)
+    STATUS=$(aws cloudfront get-invalidation --id "$INVALIDATION_ID" --distribution-id "$CDN_ID" --query 'Invalidation.Status' --output text)
 
     if [ "$STATUS" == "$DESIRED_STATE" ]; then
         echo "Distribution $CDN_ID reached state $DESIRED_STATE."
@@ -41,5 +41,5 @@ while true; do
     sleep $INTERVAL
 done
 
-ETAG=$(aws cloudfront get-distribution --id $CDN_ID --query 'ETag' --output text)
+ETAG=$(aws cloudfront get-distribution --id "$CDN_ID" --query 'ETag' --output text)
 echo "{\"etag\": $ETAG}"

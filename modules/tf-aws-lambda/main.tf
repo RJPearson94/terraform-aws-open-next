@@ -93,7 +93,7 @@ resource "terraform_data" "update_alias" {
   triggers_replace = [aws_lambda_function.lambda_function.version, var.aliases.alias_to_update]
 
   provisioner "local-exec" {
-    command = "${coalesce(try(var.scripts.update_alias_script.interpreter, var.scripts.interpreter, null), "/bin/bash")} ${try(var.scripts.update_alias_script.path, "${path.module}/scripts/update-alias.sh")}"
+    command = "${coalesce(try(var.scripts.update_alias_script.interpreter, var.scripts.interpreter, null), "/bin/bash")} ${coalesce(try(var.scripts.update_alias_script.path, null), "\"${path.module}/scripts/update-alias.sh\"")}"
 
     environment = merge({
       "FUNCTION_NAME"    = aws_lambda_function.lambda_function.function_name

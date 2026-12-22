@@ -15,7 +15,7 @@ data "archive_file" "server_function" {
     }
   }
 
-  depends_on = [local_file.lambda_at_edge_modifications]
+  depends_on = [local_file.lambda_at_edge_environment, local_file.lambda_at_edge_wrapper]
 }
 
 // This is resource is only supported for open next v3
@@ -45,9 +45,15 @@ data "archive_file" "edge_function" {
       condition     = local.open_next_versions.v3 == true && contains(["aws-lambda", "aws-lambda-streaming"], each.value.wrapper)
       error_message = "This module only supports hosting edge functions using lambda@edge"
     }
+
+    # Previous versions of the module changed handler.mjs, so it is deleted if the same build is used when upgrading
+    precondition {
+      condition     = fileexists("${local.open_next_path_without_folder}/${each.value.bundle}/handler.mjs")
+      error_message = "handler.mjs is missing from the edge function, please run the open next build again"
+    }
   }
 
-  depends_on = [local_file.edge_functions_modifications]
+  depends_on = [local_file.edge_function_environment, local_file.edge_function_wrapper]
 }
 
 data "archive_file" "revalidation_function" {

@@ -2,7 +2,9 @@ locals {
   prefix = var.prefix == null ? "" : "${var.prefix}-"
   suffix = var.suffix == null ? "" : "-${var.suffix}"
 
-  origin_aliases = jsondecode(data.aws_ssm_parameter.origin_aliases.insecure_value)
+  # A data source is not known until the parameter has been created, which prevents the aliases being used in for_each on the first deployment.
+  # The value is ignored in the lifecycle block, so this is the current value of the parameter and not the initial value
+  origin_aliases = jsondecode(nonsensitive(aws_ssm_parameter.origin_aliases.value))
   alias_inverse_mappings = {
     "nextjs"   = "opennext",
     "opennext" = "nextjs"

@@ -109,6 +109,7 @@ module "public_resources" {
   geo_restrictions          = var.distribution.geo_restrictions
   x_forwarded_host_function = var.distribution.x_forwarded_host_function
   auth_function             = merge(var.distribution.auth_function, { iam = try(coalesce(try(var.distribution.auth_function.iam, null), var.iam), null) })
+  lambda_url_oac            = var.distribution.lambda_url_oac
   cache_policy              = var.distribution.cache_policy
   response_headers          = var.distribution.response_headers
 

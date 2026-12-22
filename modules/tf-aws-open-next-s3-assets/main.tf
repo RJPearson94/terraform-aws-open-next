@@ -34,11 +34,12 @@ resource "terraform_data" "remove_folder" {
   triggers_replace = [var.s3_path_prefix, file("${local.assets_folder}/BUILD_ID")]
 
   provisioner "local-exec" {
-    command = "${coalesce(try(var.scripts.delete_folder_script.interpreter, var.scripts.interpreter, null), "/bin/bash")} ${try(var.scripts.delete_folder_script.path, "${path.module}/scripts/delete-folder.sh")}"
+    command = "${coalesce(try(var.scripts.delete_folder_script.interpreter, var.scripts.interpreter, null), "/bin/bash")} ${coalesce(try(var.scripts.delete_folder_script.path, null), "\"${path.module}/scripts/delete-folder.sh\"")}"
 
     environment = merge({
       "BUCKET_NAME" = var.bucket_name
       "FOLDER"      = local.asset_key_prefix
+      "SOURCE"      = local.assets_folder
     }, try(var.scripts.additional_environment_variables, {}), try(var.scripts.delete_folder_script.additional_environment_variables, {}))
   }
 }
@@ -55,7 +56,7 @@ resource "terraform_data" "file_sync" {
   triggers_replace = [var.zone_suffix, var.s3_path_prefix, each.value.md5]
 
   provisioner "local-exec" {
-    command = "${coalesce(try(var.scripts.file_sync_script.interpreter, var.scripts.interpreter, null), "/bin/bash")} ${coalesce(try(var.scripts.file_sync_script.path, null), "${path.module}/scripts/sync-file.sh")}"
+    command = "${coalesce(try(var.scripts.file_sync_script.interpreter, var.scripts.interpreter, null), "/bin/bash")} ${coalesce(try(var.scripts.file_sync_script.path, null), "\"${path.module}/scripts/sync-file.sh\"")}"
 
     environment = merge({
       "BUCKET_NAME"   = var.bucket_name

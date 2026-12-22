@@ -705,7 +705,7 @@ variable "behaviours" {
 }
 
 variable "waf" {
-  description = "Configuration for the CloudFront distribution WAF. For enforce basic auth, to protect the secret value, the encoded string has been marked as sensitive. I would make this configurable to allow it to be marked as sensitive or not however Terraform panics when you use the sensitive function as part of a ternary. If you need to see all rules, see this discussion https://discuss.hashicorp.com/t/how-to-show-sensitive-values/24076/4"
+  description = "Configuration for the CloudFront distribution WAF. When `ip_address_restrictions` are set for enforce basic auth, IP addresses in a `BYPASS` IP set do not need credentials and IP addresses in a `BLOCK` IP set are always blocked. For enforce basic auth, to protect the secret value, the encoded string has been marked as sensitive. I would make this configurable to allow it to be marked as sensitive or not however Terraform panics when you use the sensitive function as part of a ternary. If you need to see all rules, see this discussion https://discuss.hashicorp.com/t/how-to-show-sensitive-values/24076/4"
   type = object({
     deployment = optional(string, "NONE")
     web_acl_id = optional(string)

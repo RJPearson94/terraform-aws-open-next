@@ -1250,6 +1250,8 @@ Possible values for the WAF deployment are:
 
 The web_acl_id is mandatory when deployment is set to `USE_EXISTING`.
 
+When `ip_address_restrictions` are set for basic authentication, IP addresses in a `BYPASS` IP set do not need credentials, and IP addresses in a `BLOCK` IP set are always blocked, even with valid credentials. Everyone else needs credentials.
+
 When configuring basic authentication, the encoded username and password are marked as sensitive. This can be turned off by setting `mark_as_sensitive` to false; however, a bug in Terraform v1.6.0 prevented this from working. If this occurs, please upgrade to at least v1.6.1.
 
 Possible values for the WAF default action are:
