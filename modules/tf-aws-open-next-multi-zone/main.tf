@@ -22,25 +22,68 @@ locals {
     ]
   ])...) : {}
 
+  # Path overrides are looked up using the path in CloudFront, which includes the path of the zone. These are the same rules the public resources module uses to format paths
+  zone_path_prefixes = { for zone in local.zones : zone.name => zone.path != null ? "/${zone.path}" : "" }
+
+  # The path overrides supplied for all zones, followed by the overrides for the zone so these take precedence
+  supplied_path_overrides = { for zone in local.zones : zone.name => {
+    for type in ["static_assets", "server", "image_optimisation"] : type => [
+      for behaviours in [var.behaviours, zone.behaviours] : coalesce(try(behaviours[type].path_overrides, null), {})
+    ]
+  } }
+  supplied_additional_origin_path_overrides = { for zone in local.zones : zone.name => {
+    for name in keys(module.website_zone[zone.name].behaviours.additional_origins) : name => [
+      for behaviours in [var.behaviours, zone.behaviours] : coalesce(try(behaviours.additional_origins[name].path_overrides, null), {})
+    ]
+  } }
+
+  # Keys that already include the path of the zone take precedence over keys that need to be prefixed
+  path_overrides = { for zone in local.zones : zone.name => {
+    for type, supplied in merge(local.supplied_path_overrides[zone.name], { for name, supplied in local.supplied_additional_origin_path_overrides[zone.name] : "additional_origin_${name}" => supplied }) : type => merge(flatten([
+      for overrides in supplied : [
+        { for path, override in overrides : "${local.zone_path_prefixes[zone.name]}${path}" => override if coalesce(zone.prefix_path_overrides, var.prefix_path_overrides, true) && !startswith(path, local.zone_path_prefixes[zone.name]) },
+        { for path, override in overrides : path => override if !coalesce(zone.prefix_path_overrides, var.prefix_path_overrides, true) || startswith(path, local.zone_path_prefixes[zone.name]) }
+      ]
+    ])...)
+  } }
+
+  # The paths for edge functions are generated from the open next output, so these are always prefixed. These are added to the supplied overrides for the same path
+  edge_function_path_overrides = { for zone in local.zones : zone.name => {
+    for origin, overrides in module.website_zone[zone.name].edge_function_path_overrides : origin => {
+      for path, override in overrides : startswith(path, local.zone_path_prefixes[zone.name]) ? path : "${local.zone_path_prefixes[zone.name]}${path}" => override
+    }
+  } }
+
+  # path_overrides are set for each zone, so the top level value is removed to prevent the keys being used without the prefix
   merged_static_assets = {
+    path_overrides = null
     zone_overrides = { for zone in local.zones : zone.name => {
       paths            = try(module.website_zone[zone.name].behaviours.static_assets.paths, null)
       additional_paths = try(module.website_zone[zone.name].behaviours.static_assets.additional_paths, null)
+      path_overrides   = local.path_overrides[zone.name]["static_assets"]
     } }
   }
   merged_server = {
+    path_overrides = null
     zone_overrides = { for zone in local.zones : zone.name => {
       paths          = try(module.website_zone[zone.name].behaviours.server.paths, null)
       origin_request = try(module.website_zone[zone.name].behaviours.server.origin_request, null)
-      path_overrides = try(module.website_zone[zone.name].behaviours.server.path_overrides, null)
+      path_overrides = merge(local.path_overrides[zone.name]["server"], { for path, override in local.edge_function_path_overrides[zone.name]["default"] : path => merge(try(local.path_overrides[zone.name]["server"][path], {}), override) })
     } }
   }
   merged_additional_origins = merge([for zone in local.zones : {
-    for name, origin in try(module.website_zone[zone.name].behaviours.additional_origins, {}) : "${zone.name}-${name}" => origin
+    for name, origin in module.website_zone[zone.name].behaviours.additional_origins : "${zone.name}-${name}" => merge(origin, {
+      for setting in ["allowed_methods", "cached_methods", "cache_policy_id", "origin_request_policy_id", "response_headers_policy_id", "compress", "viewer_protocol_policy", "viewer_request", "viewer_response", "origin_request", "origin_response"] : setting => try(coalesce(try(origin[setting], null), try(var.behaviours.additional_origins[name][setting], null)), null)
+      }, {
+      zone_name      = zone.name
+      path_overrides = merge(local.path_overrides[zone.name]["additional_origin_${name}"], { for path, override in local.edge_function_path_overrides[zone.name][name] : path => merge(try(local.path_overrides[zone.name]["additional_origin_${name}"][path], {}), override) })
+    })
   }]...)
   merged_image_optimisation = {
+    path_overrides = null
     zone_overrides = { for zone in local.zones : zone.name => {
-      paths = try(module.website_zone[zone.name].behaviours.image_optimisation.paths, null)
+      paths          = try(module.website_zone[zone.name].behaviours.image_optimisation.paths, null)
+      path_overrides = local.path_overrides[zone.name]["image_optimisation"]
     } }
   }
 }
@@ -70,10 +113,10 @@ module "public_resources" {
   response_headers          = var.distribution.response_headers
 
   behaviours = merge(var.behaviours, {
-    static_assets      = var.behaviours.static_assets == null ? local.merged_static_assets : merge(var.behaviours.static_assets, local.merged_static_assets)
-    server             = var.behaviours.server == null ? local.merged_server : merge(var.behaviours.server, local.merged_server)
-    image_optimisation = var.behaviours.image_optimisation == null ? local.merged_image_optimisation : merge(var.behaviours.image_optimisation, local.merged_image_optimisation)
-    additional_origins = var.behaviours.additional_origins == null ? local.merged_additional_origins : merge(var.behaviours.additional_origins, local.merged_additional_origins)
+    static_assets      = merge(var.behaviours.static_assets, local.merged_static_assets)
+    server             = merge(var.behaviours.server, local.merged_server)
+    image_optimisation = merge(var.behaviours.image_optimisation, local.merged_image_optimisation)
+    additional_origins = local.merged_additional_origins
   })
 
   waf                   = var.waf
@@ -161,7 +204,7 @@ module "website_zone" {
   additional_server_functions = try(coalesce(each.value.additional_server_functions, var.additional_server_functions), null)
   edge_functions              = try(coalesce(each.value.edge_functions, var.edge_functions), null)
 
-  behaviours     = try(coalesce(each.value.behaviours, var.behaviours), null)
+  behaviours     = [for behaviours in [each.value.behaviours, var.behaviours] : behaviours if behaviours != null][0] # The types are different, so coalesce would fail
   tag_mapping_db = try(coalesce(each.value.tag_mapping_db, var.tag_mapping_db), null)
 
   website_bucket         = var.deployment != "SHARED_DISTRIBUTION_AND_BUCKET" ? merge(try(coalesce(each.value.website_bucket, var.website_bucket), {}), { deployment = "CREATE", create_bucket_policy = var.deployment == "INDEPENDENT_ZONES" }) : { deployment = "NONE", arn = one(aws_s3_bucket.shared_bucket[*].arn), name = one(aws_s3_bucket.shared_bucket[*].id), region = data.aws_region.current.region, domain_name = one(aws_s3_bucket.shared_bucket[*].bucket_regional_domain_name) }

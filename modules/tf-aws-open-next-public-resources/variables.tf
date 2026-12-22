@@ -538,7 +538,8 @@ variable "behaviours" {
       }))
     }))
     additional_origins = optional(map(object({
-      paths = optional(list(string))
+      zone_name = optional(string) # Only add the behaviours to this zone. When not set, the behaviours are added to every zone
+      paths     = optional(list(string))
       path_overrides = optional(map(object({
         allowed_methods            = optional(list(string))
         cached_methods             = optional(list(string))
