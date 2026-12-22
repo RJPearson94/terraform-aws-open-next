@@ -20,5 +20,5 @@ output "qualified_arn" {
 
 output "url_hostnames" {
   description = "The hostname for the lambda function urls"
-  value       = length(aws_lambda_function_url.function_url) > 0 ? { for url in aws_lambda_function_url.function_url : url.qualifier => trimsuffix(trimprefix(aws_lambda_function_url.function_url[url.qualifier].function_url, "https://"), "/") } : {}
+  value       = { for alias, url in merge(aws_lambda_function_url.function_url, aws_lambda_function_url.opennext_function_url) : alias => trimsuffix(trimprefix(url.function_url, "https://"), "/") }
 }

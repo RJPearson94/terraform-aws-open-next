@@ -102,16 +102,35 @@ resource "terraform_data" "update_alias" {
     }, try(var.scripts.additional_environment_variables, {}), try(var.scripts.update_alias_script.additional_environment_variables, {}))
   }
 
-  depends_on = [aws_lambda_alias.lambda_alias]
+  # Lambda rejects changes to a function when another change is in progress. The provider does not retry when creating function URLs, so these are created first
+  depends_on = [aws_lambda_alias.lambda_alias, aws_lambda_function_url.function_url, aws_lambda_function_url.opennext_function_url]
 }
 
 resource "aws_lambda_function_url" "function_url" {
-  for_each = var.run_at_edge == false && var.function_url.create ? toset(local.alias_names) : []
+  for_each = var.run_at_edge == false && var.function_url.create ? toset([for name in local.alias_names : name if name != "opennext"]) : []
 
   function_name      = aws_lambda_function.lambda_function.function_name
   qualifier          = aws_lambda_alias.lambda_alias[each.value].name
   authorization_type = var.function_url.authorization_type
   invoke_mode        = var.function_url.enable_streaming == true ? "RESPONSE_STREAM" : "BUFFERED"
+}
+
+# The provider adds permissions when it creates a public function URL, which fails when 2 URLs are created for a function at the same time.
+# Instances of a resource cannot depend on each other, so a separate resource is used for the second alias the modules create
+resource "aws_lambda_function_url" "opennext_function_url" {
+  for_each = var.run_at_edge == false && var.function_url.create ? toset([for name in local.alias_names : name if name == "opennext"]) : []
+
+  function_name      = aws_lambda_function.lambda_function.function_name
+  qualifier          = aws_lambda_alias.lambda_alias[each.value].name
+  authorization_type = var.function_url.authorization_type
+  invoke_mode        = var.function_url.enable_streaming == true ? "RESPONSE_STREAM" : "BUFFERED"
+
+  depends_on = [aws_lambda_function_url.function_url]
+}
+
+moved {
+  from = aws_lambda_function_url.function_url["opennext"]
+  to   = aws_lambda_function_url.opennext_function_url["opennext"]
 }
 
 resource "aws_lambda_permission" "function_url_permission" {
@@ -121,6 +140,8 @@ resource "aws_lambda_permission" "function_url_permission" {
   function_name          = aws_lambda_function.lambda_function.function_name
   principal              = "*"
   function_url_auth_type = var.function_url.authorization_type
+
+  depends_on = [aws_lambda_function_url.function_url, aws_lambda_function_url.opennext_function_url]
 }
 
 # Companion to function_url_permission for the Oct 2025 Lambda Function URL dual-auth change: callers must be authorized for both lambda:InvokeFunctionUrl and lambda:InvokeFunction.
@@ -131,6 +152,8 @@ resource "aws_lambda_permission" "function_url_invoke_permission" {
   function_name            = aws_lambda_function.lambda_function.function_name
   principal                = "*"
   invoked_via_function_url = true
+
+  depends_on = [aws_lambda_function_url.function_url, aws_lambda_function_url.opennext_function_url]
 }
 
 # Cloudwatch Logs
